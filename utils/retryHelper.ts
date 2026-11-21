@@ -7,6 +7,7 @@ interface RetryOptions {
     baseDelay?: number;
     maxDelay?: number;
     onRetry?: (attempt: number, error: Error) => void;
+    shouldRetry?: (error: unknown) => boolean;
 }
 
 /**
@@ -23,7 +24,8 @@ export async function withRetry<T>(
         maxRetries = 3,
         baseDelay = 1000,
         maxDelay = 10000,
-        onRetry
+        onRetry,
+        shouldRetry = () => true
     } = options;
 
     let lastError: Error;
@@ -33,6 +35,10 @@ export async function withRetry<T>(
             return await fn();
         } catch (error) {
             lastError = error as Error;
+
+            if (!shouldRetry(error)) {
+                throw error;
+            }
 
             // Si c'est la dernière tentative, on lance l'erreur
             if (attempt === maxRetries) {
@@ -60,7 +66,13 @@ export async function withRetry<T>(
  */
 export function isNetworkError(error: unknown): boolean {
     const errorMessage = (error as Error)?.message?.toLowerCase() || '';
-    const errorString = String(error).toLowerCase();
+    let serialized = '';
+    try {
+        serialized = JSON.stringify(error).toLowerCase();
+    } catch {
+        serialized = String(error).toLowerCase();
+    }
+    const errorString = `${String(error).toLowerCase()} ${serialized}`;
     
     return (
         errorMessage.includes('connection reset') ||
@@ -69,8 +81,18 @@ export function isNetworkError(error: unknown): boolean {
         errorMessage.includes('econnreset') ||
         errorMessage.includes('etimedout') ||
         errorMessage.includes('fetch failed') ||
+        errorMessage.includes('gateway timeout') ||
+        errorMessage.includes('dns error') ||
+        errorMessage.includes('failed to lookup') ||
+        errorMessage.includes('name or service not known') ||
+        errorMessage.includes('connect timeout') ||
+        errorMessage.includes('eai_again') ||
+        errorMessage.includes('enotfound') ||
         errorString.includes('connection reset') ||
-        errorString.includes('network error')
+        errorString.includes('network error') ||
+        errorString.includes('dns error') ||
+        errorString.includes('failed to lookup') ||
+        errorString.includes('name or service not known')
     );
 }
 
@@ -90,6 +112,8 @@ export function isMaintenanceError(error: unknown): boolean {
         errorMessage.includes('error code 525') ||
         errorMessage.includes('error code 502') ||
         errorMessage.includes('error code 503') ||
+        errorMessage.includes('error code 504') ||
+        errorMessage.includes('gateway timeout') ||
         errorString.includes('<!doctype html>') // Erreurs HTML Cloudflare
     );
 }
@@ -193,6 +217,7 @@ export function withNetworkRetry<T>(
         maxRetries: 3,
         baseDelay: 1000,
         maxDelay: 5000,
+        shouldRetry: error => isNetworkError(error) || isMaintenanceError(error),
         onRetry: (attempt, error) => {
             console.warn(
                 `⚠️ Tentative ${attempt}/3 pour ${context} échouée:`,

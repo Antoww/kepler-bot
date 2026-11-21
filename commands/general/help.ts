@@ -436,7 +436,10 @@ export async function execute(interaction: CommandInteraction) {
                     components: [disabledSelect]
                 });
             } catch (error) {
-                console.error('Erreur lors de la désactivation des composants:', error);
+                const code = (error as { code?: number })?.code;
+                if (code !== 50027 && code !== 10008) {
+                    console.error('Erreur lors de la désactivation des composants:', error);
+                }
             }
         });
 

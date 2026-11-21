@@ -33,9 +33,11 @@ async function getAuditLog(guild: any, targetId: string, actionType: AuditLogEve
         });
 
         const entry = auditLogs.entries.first();
-        return entry;
+        return entry?.targetId === targetId ? entry : null;
     } catch (error) {
-        console.error('Erreur lors de la récupération de l\'audit log:', error);
+        if ((error as { code?: number })?.code !== 10004) {
+            console.error('Erreur lors de la récupération de l\'audit log:', error);
+        }
         return null;
     }
 }

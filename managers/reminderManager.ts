@@ -6,8 +6,9 @@ import { logger } from '../utils/logger.ts';
 
 export class ReminderManager {
     private client: Client;
-    private checkInterval: NodeJS.Timeout | null = null;
-    private activeReminders: Map<number, NodeJS.Timeout> = new Map();
+    private checkInterval: ReturnType<typeof setInterval> | null = null;
+    private activeReminders: Map<number, ReturnType<typeof setTimeout>> = new Map();
+    private checkingExpiredReminders = false;
 
     constructor(client: Client) {
         this.client = client;
@@ -135,6 +136,8 @@ export class ReminderManager {
     }
 
     async checkExpiredReminders() {
+        if (this.checkingExpiredReminders) return;
+        this.checkingExpiredReminders = true;
         try {
             const expiredReminders = await getExpiredReminders();
 
@@ -151,6 +154,8 @@ export class ReminderManager {
             } else {
                 console.error('❌ Erreur lors de la vérification des rappels expirés:', error);
             }
+        } finally {
+            this.checkingExpiredReminders = false;
         }
     }
 

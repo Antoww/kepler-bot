@@ -1,4 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { withNetworkRetry } from '../utils/retryHelper.ts';
+import { logger } from '../utils/logger.ts';
 
 // Configuration Supabase
 const supabaseUrl = Deno.env.get('SUPABASE_URL');
@@ -125,19 +127,17 @@ export async function deleteReminder(reminderId: number, userId?: string): Promi
 
 // Récupérer tous les rappels expirés
 export async function getExpiredReminders(): Promise<DatabaseReminder[]> {
-    const currentTime = Date.now();
-    
-    const { data, error } = await supabase
-        .from('reminders')
-        .select('*')
-        .lte('timestamp', currentTime)
-        .order('timestamp', { ascending: true });
+    return withNetworkRetry(async () => {
+        const currentTime = Date.now();
+        const { data, error } = await supabase
+            .from('reminders')
+            .select('*')
+            .lte('timestamp', currentTime)
+            .order('timestamp', { ascending: true });
 
-    if (error) {
-        throw new Error(`Erreur lors de la récupération des rappels expirés: ${error.message}`);
-    }
-
-    return data || [];
+        if (error) throw error;
+        return data || [];
+    }, 'récupération des rappels expirés');
 }
 
 // Mettre à jour le canal de logs d'un serveur

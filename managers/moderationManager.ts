@@ -11,6 +11,7 @@ export class ModerationManager {
     private client: Client;
     private checkInterval: ReturnType<typeof setInterval> | null = null;
     private lastMaintenanceLog: number = 0;
+    private checkingExpiredSanctions = false;
     private readonly autoModeration: AutoModeration;
 
     constructor(client: Client) {
@@ -48,6 +49,8 @@ export class ModerationManager {
     }
 
     private async checkExpiredSanctions() {
+        if (this.checkingExpiredSanctions) return;
+
         // Vérifier le circuit breaker
         if (!dbCircuitBreaker.canAttempt()) {
             const status = dbCircuitBreaker.getStatus();
@@ -62,6 +65,7 @@ export class ModerationManager {
             return;
         }
 
+        this.checkingExpiredSanctions = true;
         try {
             await this.checkExpiredTempBans();
             await this.checkExpiredTempMutes();
@@ -69,7 +73,19 @@ export class ModerationManager {
             // Succès : réinitialiser le circuit breaker
             dbCircuitBreaker.recordSuccess();
         } catch (error) {
-            console.error('Erreur lors de la vérification des sanctions expirées:', error);
+            if (isMaintenanceError(error) || isNetworkError(error)) {
+                dbCircuitBreaker.recordFailure();
+                const status = dbCircuitBreaker.getStatus();
+                logger.warn(
+                    `Supabase indisponible pendant la vérification des sanctions (${status.failureCount}/3)`,
+                    (error as Error).message,
+                    'ModerationManager'
+                );
+            } else {
+                logger.error('Erreur lors de la vérification des sanctions expirées', error, 'ModerationManager');
+            }
+        } finally {
+            this.checkingExpiredSanctions = false;
         }
     }
 
@@ -110,23 +126,7 @@ export class ModerationManager {
                 }
             }
         } catch (error) {
-            // Distinguer les différents types d'erreurs
-            if (isMaintenanceError(error)) {
-                dbCircuitBreaker.recordFailure();
-                const status = dbCircuitBreaker.getStatus();
-                console.warn(`🔧 Maintenance Supabase détectée (${status.failureCount}/${3}) - Passage en mode attente si persistant`);
-            } else if (isNetworkError(error)) {
-                dbCircuitBreaker.recordFailure();
-                console.warn('⚠️ Erreur réseau lors de la vérification des bans temporaires (sera réessayé):', (error as Error).message);
-            } else {
-                // Erreur non liée au réseau : ne pas activer le circuit breaker
-                console.error('❌ Erreur lors de la vérification des bans temporaires:', {
-                    message: (error as Error).message,
-                    details: error,
-                    hint: '',
-                    code: ''
-                });
-            }
+            throw error;
         }
     }
 
@@ -153,23 +153,7 @@ export class ModerationManager {
                 }
             }
         } catch (error) {
-            // Distinguer les différents types d'erreurs
-            if (isMaintenanceError(error)) {
-                dbCircuitBreaker.recordFailure();
-                const status = dbCircuitBreaker.getStatus();
-                console.warn(`🔧 Maintenance Supabase détectée (${status.failureCount}/${3}) - Passage en mode attente si persistant`);
-            } else if (isNetworkError(error)) {
-                dbCircuitBreaker.recordFailure();
-                console.warn('⚠️ Erreur réseau lors de la vérification des mutes temporaires (sera réessayé):', (error as Error).message);
-            } else {
-                // Erreur non liée au réseau : ne pas activer le circuit breaker
-                console.error('❌ Erreur lors de la vérification des mutes temporaires:', {
-                    message: (error as Error).message,
-                    details: error,
-                    hint: '',
-                    code: ''
-                });
-            }
+            throw error;
         }
     }
 }
