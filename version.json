@@ -1,6 +1,6 @@
 {
-  "version": "1.1.1",
+  "version": "1.1.2",
   "codename": "Kepler",
-  "releaseDate": "2026-11-21",
-  "changelog": "Kepler 1.1.1 - Corrections de bugs et améliorations mineures."
+  "releaseDate": "2026-12-26",
+  "changelog": "Kepler 1.1.2 - Correction du double envoi des messages d’anniversaire lorsque Discord tarde à répondre."
 }

@@ -118,7 +118,12 @@ export class BirthdayManager {
             })
             .setTimestamp();
 
-        await channel.send({ embeds: [embed] });
+        // discord.js réutilise ce nonce (25 caractères maximum) si la réponse se perd.
+        await channel.send({
+            embeds: [embed],
+            nonce: crypto.randomUUID().slice(0, 25),
+            enforceNonce: true
+        });
         console.log(`🎂 Message d'anniversaire envoyé pour ${user.username} dans ${channel.guild.name}`);
     }
 
